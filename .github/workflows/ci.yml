@@ -31,6 +31,9 @@ jobs:
       - name: Check Backend Code Syntax
         run: node --check server.js
 
+      - name: Run Backend Unit Tests
+        run: npm test
+
   frontend-ci:
     name: Frontend CI (React & Vite)
     runs-on: ubuntu-latest
@@ -54,6 +57,9 @@ jobs:
 
       - name: Run Frontend Linter (ESLint)
         run: npm run lint
+
+      - name: Run Frontend Unit Tests
+        run: npm test
 
       - name: Build Frontend Application
         run: npm run build

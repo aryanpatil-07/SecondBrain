@@ -20,8 +20,11 @@ import { animateCardsEntrance, animateModalEnter, animateButtonPress } from "../
 const Home = ({ selectedNote, setSelectedNote, openChat, openChatWithTopic }) => {
   const [searchQuery, setSearchQuery]     = useState("");
   const [selectedTag, setSelectedTag]     = useState("");
+  const [sortOrder, setSortOrder]         = useState("newest");
   const [notes, setNotes]                 = useState([]);
   const [loading, setLoading]             = useState(true);
+  const [error, setError]                 = useState("");
+  const [reloadKey, setReloadKey]         = useState(0);
   const [draft, setDraft]                 = useState("");
   const [draftMode, setDraftMode]         = useState("");
   const [actionLoading, setActionLoading] = useState("");
@@ -32,24 +35,34 @@ const Home = ({ selectedNote, setSelectedNote, openChat, openChatWithTopic }) =>
   const detailModalRef    = useRef(null);
 
   /**
-   * Side Effect Hook monitoring searchQuery and selectedTag
+   * Side Effect Hook monitoring searchQuery, selectedTag, and sortOrder
+   * @concept Loading & error UI states
+   * @concept Filtering, ordering, grouping
    */
   useEffect(() => {
     let cancelled = false;
     const loadNotes = async () => {
       try {
         setLoading(true);
-        const res = await getNotes({ q: searchQuery || undefined, tag: selectedTag || undefined });
+        setError("");
+        const res = await getNotes({
+          q: searchQuery || undefined,
+          tag: selectedTag || undefined,
+          sort: sortOrder,
+        });
         if (!cancelled) setNotes(Array.isArray(res) ? res : []);
-      } catch {
-        if (!cancelled) setNotes([]);
+      } catch (err) {
+        if (!cancelled) {
+          setNotes([]);
+          setError(err.message || "Unable to load notes. Please check your connection and retry.");
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
     };
     loadNotes();
     return () => { cancelled = true; };
-  }, [searchQuery, selectedTag]);
+  }, [searchQuery, selectedTag, sortOrder, reloadKey]);
 
   // Trigger Anime.js staggered card entrance whenever notes load/change
   useEffect(() => {
@@ -79,11 +92,16 @@ const Home = ({ selectedNote, setSelectedNote, openChat, openChatWithTopic }) =>
   };
 
   const handleDelete = async (id) => {
-    await deleteNote(id);
-    setNotes((prev) => prev.filter((n) => n._id !== id));
-    if (selectedNote?._id === id) {
-      setSelectedNote(null); setDraft(""); setDraftMode("");
-      setShowAnalysis(false);
+    try {
+      setError("");
+      await deleteNote(id);
+      setNotes((prev) => prev.filter((n) => n._id !== id));
+      if (selectedNote?._id === id) {
+        setSelectedNote(null); setDraft(""); setDraftMode("");
+        setShowAnalysis(false);
+      }
+    } catch (err) {
+      setError(err.message || "Failed to delete note.");
     }
   };
 
@@ -104,14 +122,14 @@ const Home = ({ selectedNote, setSelectedNote, openChat, openChatWithTopic }) =>
 
   const handleRunAction = async (mode) => {
     if (!selectedNote?._id) return;
-    setActionLoading(mode); setDraft(""); setDraftMode(mode);
+    setActionLoading(mode); setDraft(""); setDraftMode(mode); setError("");
     try {
       const res = await askNoteAction({ noteId: selectedNote._id, mode });
       if (res?.draft) {
         setDraft(res.draft);
       }
     } catch (err) {
-      console.error("Action error:", err);
+      setError(err.message || "AI note action failed.");
     } finally {
       setActionLoading("");
     }
@@ -120,6 +138,7 @@ const Home = ({ selectedNote, setSelectedNote, openChat, openChatWithTopic }) =>
   const handleApplyDraft = async (draftText) => {
     if (!selectedNote?._id) return;
     try {
+      setError("");
       const updated = await updateNote(selectedNote._id, {
         title: selectedNote.title, content: draftText, tags: selectedNote.tags || [],
       });
@@ -139,7 +158,7 @@ const Home = ({ selectedNote, setSelectedNote, openChat, openChatWithTopic }) =>
         console.error("Re-analysis error:", error);
       }
     } catch (err) {
-      console.error("Apply draft error:", err);
+      setError(err.message || "Failed to apply note draft.");
     }
   };
 
@@ -176,9 +195,35 @@ const Home = ({ selectedNote, setSelectedNote, openChat, openChatWithTopic }) =>
       </div>
 
       <div className="toolbar">
-        <SearchBar searchQuery={searchQuery} setSearchQuery={setSearchQuery} />
+        <div className="toolbar-row">
+          <SearchBar searchQuery={searchQuery} setSearchQuery={setSearchQuery} />
+          <select
+            className="sort-select"
+            aria-label="Sort notes"
+            value={sortOrder}
+            onChange={(e) => setSortOrder(e.target.value)}
+          >
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="score">Highest score</option>
+            <option value="title">Title (A–Z)</option>
+          </select>
+        </div>
         <TagFilter selectedTag={selectedTag} setSelectedTag={setSelectedTag} noteTags={noteTags} />
       </div>
+
+      {error && (
+        <div className="state-error" role="alert">
+          <span>{error}</span>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => setReloadKey((k) => k + 1)}
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <div className="state-card state-loading">

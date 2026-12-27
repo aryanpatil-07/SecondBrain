@@ -1439,3 +1439,216 @@ a:hover {
     max-height: 94vh;
   }
 }
+
+/* ── Error UI, Toolbar Sort, OAuth Modal & Responsive Chat Layout ── */
+.state-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border-radius: var(--radius-sm);
+  background: var(--danger-dim);
+  border: 1px solid var(--danger-border);
+  color: #fecaca;
+  font-size: 0.9rem;
+}
+
+.toolbar-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.toolbar-row .search-bar {
+  flex: 1;
+}
+
+.sort-select {
+  background: var(--panel-2);
+  border: 1px solid var(--border-2);
+  color: var(--text);
+  padding: 11px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 0.88rem;
+  cursor: pointer;
+  outline: none;
+}
+
+.sort-select:focus {
+  border-color: var(--accent);
+}
+
+.auth-pill {
+  border: 1px solid var(--border-2);
+}
+
+.auth-modal {
+  max-width: 440px;
+}
+
+.auth-providers {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.oauth-button {
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-2);
+  background: var(--panel-2);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 0.94rem;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.oauth-button:hover {
+  background: var(--accent-dim);
+  border-color: var(--accent-glow);
+}
+
+.auth-profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.auth-profile-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+}
+
+.auth-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.auth-avatar-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-grad);
+  color: #fff;
+  font-weight: 700;
+}
+
+.auth-user-name {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.auth-user-email {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.role-badge {
+  margin-left: auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: var(--accent-dim);
+  color: var(--accent-light);
+  border: 1px solid var(--accent-glow);
+}
+
+.chat-layout {
+  display: grid;
+  grid-template-columns: 1fr 3fr;
+  gap: 0;
+  height: calc(100vh - 120px);
+}
+
+.chat-sidebar {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 16px 0 0 16px;
+  padding: 24px 18px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.chat-main {
+  display: flex;
+  flex-direction: column;
+  border-radius: 0 16px 16px 0;
+  background: var(--panel);
+  border: 1px solid var(--border-2);
+  min-width: 0;
+}
+
+.chat-header {
+  padding: 24px 28px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.chat-messages {
+  flex: 1;
+  min-height: 400px;
+  max-height: calc(100vh - 320px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px 28px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-2) transparent;
+}
+
+.chat-input-bar {
+  padding: 20px 28px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+  border-radius: 0 0 16px 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+}
+
+@media (max-width: 768px) {
+  .toolbar-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .chat-layout {
+    grid-template-columns: 1fr;
+    height: auto;
+    gap: 14px;
+  }
+  .chat-sidebar {
+    border-radius: 16px;
+    max-height: 200px;
+  }
+  .chat-main {
+    border-radius: 16px;
+  }
+  .chat-messages {
+    min-height: 320px;
+    max-height: 55vh;
+    padding: 16px;
+  }
+  .chat-header, .chat-input-bar {
+    padding: 16px;
+    border-radius: 0 0 16px 16px;
+  }
+}

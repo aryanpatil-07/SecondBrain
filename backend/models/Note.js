@@ -33,7 +33,14 @@ const noteSchema = new mongoose.Schema({
   ocrConfidence:    { type: Number, default: null },
   aiDraft:          { type: String, default: '' },
   analysis:         { type: analysisSchema, default: null },
+  ownerId:          { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null, index: true },
   createdAt:        { type: Date, default: Date.now },
 }, { timestamps: true });
+
+// Indexes for query performance (filtering, ordering, and text search)
+noteSchema.index({ createdAt: -1 });
+noteSchema.index({ tags: 1, createdAt: -1 });
+noteSchema.index({ processingStatus: 1, sourceType: 1 });
+noteSchema.index({ title: 'text', content: 'text', ocrText: 'text', tags: 'text' });
 
 module.exports = mongoose.model('Note', noteSchema);

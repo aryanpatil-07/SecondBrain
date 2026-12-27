@@ -107,12 +107,19 @@ const runAnalysisAsync = (noteId, note) => {
 exports.createNote = async (req, res) => {
   try {
     const { title, content, tags = [] } = req.body;
+    const cleanTitle = String(title || "").trim();
+    const cleanContent = String(content || "").trim();
+    if (!cleanTitle || !cleanContent) {
+      return res.status(400).json({ error: "title and content are required" });
+    }
+
     const noteData = {
-      title: String(title || "").trim(),
-      content: String(content || "").trim(),
+      title: cleanTitle,
+      content: cleanContent,
       tags: parseTags(tags),
       sourceType: "text",
       processingStatus: "processed",
+      ownerId: req.user?.id && mongoose.Types.ObjectId.isValid(req.user.id) ? req.user.id : null,
       createdAt: new Date().toISOString(),
     };
 
@@ -181,21 +188,32 @@ exports.createImageNote = async (req, res) => {
 };
 
 /**
- * GET ALL NOTES
+ * GET ALL NOTES (Filtering & Ordering)
+ * @concept Filtering, ordering, grouping
  */
 exports.getAllNotes = async (req, res) => {
   try {
-    const { tag, q } = req.query;
+    const { tag, q, sourceType, status, sort = "newest" } = req.query;
+
+    const sortMap = {
+      newest: { createdAt: -1 },
+      oldest: { createdAt: 1 },
+      score: { "analysis.score": -1, createdAt: -1 },
+      title: { title: 1 },
+    };
+    const sortSpec = sortMap[sort] || sortMap.newest;
 
     if (isDbConnected()) {
       const filter = {};
       if (tag) filter.tags = tag;
+      if (sourceType) filter.sourceType = sourceType;
+      if (status) filter.processingStatus = status;
       if (q) filter.$or = [
         { title: { $regex: q, $options: "i" } },
         { content: { $regex: q, $options: "i" } },
         { ocrText: { $regex: q, $options: "i" } },
       ];
-      const notes = await Note.find(filter).sort({ createdAt: -1 });
+      const notes = await Note.find(filter).sort(sortSpec);
       return res.json(notes);
     }
 
@@ -203,6 +221,12 @@ exports.getAllNotes = async (req, res) => {
     let filtered = [...memoryNotes];
     if (tag) {
       filtered = filtered.filter(n => (n.tags || []).includes(tag));
+    }
+    if (sourceType) {
+      filtered = filtered.filter(n => n.sourceType === sourceType);
+    }
+    if (status) {
+      filtered = filtered.filter(n => n.processingStatus === status);
     }
     if (q) {
       const qLower = q.toLowerCase();
@@ -212,9 +236,88 @@ exports.getAllNotes = async (req, res) => {
         (n.ocrText && n.ocrText.toLowerCase().includes(qLower))
       );
     }
+    filtered.sort((a, b) => {
+      if (sort === "oldest") return new Date(a.createdAt) - new Date(b.createdAt);
+      if (sort === "score") return (b.analysis?.score ?? -1) - (a.analysis?.score ?? -1);
+      if (sort === "title") return String(a.title || "").localeCompare(String(b.title || ""));
+      return new Date(b.createdAt) - new Date(a.createdAt);
+    });
     res.json(filtered);
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+};
+
+/**
+ * GET NOTE ANALYTICS (Filtering, Ordering & Grouping Aggregation)
+ * @concept Filtering, ordering, grouping
+ */
+exports.getNoteStats = async (req, res) => {
+  try {
+    const { sourceType } = req.query;
+    if (isDbConnected()) {
+      const matchStage = sourceType ? [{ $match: { sourceType } }] : [];
+      const [byTag, byStatus] = await Promise.all([
+        Note.aggregate([
+          ...matchStage,
+          { $unwind: "$tags" },
+          {
+            $group: {
+              _id: "$tags",
+              count: { $sum: 1 },
+              avgScore: { $avg: "$analysis.score" },
+            },
+          },
+          { $sort: { count: -1, _id: 1 } },
+        ]),
+        Note.aggregate([
+          ...matchStage,
+          {
+            $group: {
+              _id: "$processingStatus",
+              count: { $sum: 1 },
+            },
+          },
+          { $sort: { count: -1 } },
+        ]),
+      ]);
+      return res.json({ byTag, byStatus });
+    }
+
+    const items = sourceType
+      ? memoryNotes.filter((n) => n.sourceType === sourceType)
+      : memoryNotes;
+    const tagMap = new Map();
+    const statusMap = new Map();
+
+    for (const note of items) {
+      const statusKey = note.processingStatus || "processed";
+      statusMap.set(statusKey, (statusMap.get(statusKey) || 0) + 1);
+      for (const tag of note.tags || []) {
+        const entry = tagMap.get(tag) || { _id: tag, count: 0, scores: [] };
+        entry.count += 1;
+        if (typeof note.analysis?.score === "number") entry.scores.push(note.analysis.score);
+        tagMap.set(tag, entry);
+      }
+    }
+
+    const byTag = Array.from(tagMap.values())
+      .map((entry) => ({
+        _id: entry._id,
+        count: entry.count,
+        avgScore: entry.scores.length
+          ? entry.scores.reduce((a, b) => a + b, 0) / entry.scores.length
+          : null,
+      }))
+      .sort((a, b) => b.count - a.count || a._id.localeCompare(b._id));
+
+    const byStatus = Array.from(statusMap.entries())
+      .map(([_id, count]) => ({ _id, count }))
+      .sort((a, b) => b.count - a.count);
+
+    return res.json({ byTag, byStatus });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
   }
 };
 
@@ -237,25 +340,39 @@ exports.getNoteById = async (req, res) => {
   }
 };
 
+const canModifyNote = (note, user) => {
+  if (!note?.ownerId) return true; // Public/legacy workspace notes remain accessible
+  if (!user) return false;
+  return user.role === "admin" || String(note.ownerId) === String(user.id);
+};
+
 /**
  * UPDATE NOTE
+ * @concept Role-based authorization checks
  */
 exports.updateNote = async (req, res) => {
   try {
     const { title, content, tags } = req.body;
     if (isDbConnected()) {
+      const existing = await Note.findById(req.params.id);
+      if (!existing) return res.status(404).json({ error: "Note not found" });
+      if (!canModifyNote(existing, req.user)) {
+        return res.status(403).json({ error: "Forbidden: only the owner or an admin can update this note" });
+      }
       const updated = await Note.findByIdAndUpdate(
         req.params.id,
         { title, content, tags: parseTags(tags) },
         { new: true }
       );
-      if (!updated) return res.status(404).json({ error: "Note not found" });
       return res.json(updated);
     }
 
     const idx = memoryNotes.findIndex(n => n._id === req.params.id);
     if (idx === -1) return res.status(404).json({ error: "Note not found" });
     const existing = memoryNotes[idx];
+    if (!canModifyNote(existing, req.user)) {
+      return res.status(403).json({ error: "Forbidden: only the owner or an admin can update this note" });
+    }
     const updated = {
       ...existing,
       title: title !== undefined ? title : existing.title,
@@ -271,12 +388,16 @@ exports.updateNote = async (req, res) => {
 
 /**
  * DELETE NOTE
+ * @concept Role-based authorization checks
  */
 exports.deleteNote = async (req, res) => {
   try {
     if (isDbConnected()) {
       const note = await Note.findById(req.params.id);
       if (!note) return res.status(404).json({ error: "Note not found" });
+      if (!canModifyNote(note, req.user)) {
+        return res.status(403).json({ error: "Forbidden: only the owner or an admin can delete this note" });
+      }
       if (note.imagePath) deleteFileIfExists(path.join(__dirname, "..", note.imagePath));
       await Chat.deleteMany({ noteId: note._id });
       await Note.findByIdAndDelete(req.params.id);
@@ -284,7 +405,11 @@ exports.deleteNote = async (req, res) => {
     }
 
     const idx = memoryNotes.findIndex(n => n._id === req.params.id);
-    if (idx !== -1) memoryNotes.splice(idx, 1);
+    if (idx === -1) return res.status(404).json({ error: "Note not found" });
+    if (!canModifyNote(memoryNotes[idx], req.user)) {
+      return res.status(403).json({ error: "Forbidden: only the owner or an admin can delete this note" });
+    }
+    memoryNotes.splice(idx, 1);
     res.json({ message: "Note deleted successfully" });
   } catch (err) {
     res.status(500).json({ error: err.message });

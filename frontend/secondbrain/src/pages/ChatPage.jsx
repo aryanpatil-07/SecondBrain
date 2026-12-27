@@ -23,6 +23,7 @@ const ChatPage = ({ selectedNote, prefillTopic, onPrefillUsed }) => {
   const [input, setInput]               = useState("");
   const [loading, setLoading]           = useState(false);
   const [sidebarLoading, setSidebarLoading] = useState(true);
+  const [chatError, setChatError]       = useState("");
   const bottomRef                       = useRef(null);
   const sentPrefillRef                  = useRef(false);
   const lastMsgRef                      = useRef(null);
@@ -131,12 +132,13 @@ const ChatPage = ({ selectedNote, prefillTopic, onPrefillUsed }) => {
         chatId = newChat._id;
         setCurrentChatId(chatId);
       } catch (err) {
-        console.error("Failed to create chat:", err);
+        setChatError(err.message || "Failed to initialize chat session.");
       }
     }
     if (!chatId) return;
 
     setInput("");
+    setChatError("");
     setLoading(true);
     setMessages((prev) => [...prev, { role: "user", content: msg }]);
     try {
@@ -145,7 +147,7 @@ const ChatPage = ({ selectedNote, prefillTopic, onPrefillUsed }) => {
         setMessages((prev) => [...prev, { role: "assistant", content: res.answer }]);
       }
     } catch (err) {
-      console.error("Chat error:", err);
+      setChatError(err.message || "Chat request failed. Please try again.");
       setMessages((prev) => [
         ...prev,
         {
@@ -178,18 +180,9 @@ const ChatPage = ({ selectedNote, prefillTopic, onPrefillUsed }) => {
   }, [messages]);
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 3fr", gap: 0, height: "calc(100vh - 120px)" }}>
+    <div className="chat-layout">
       {/* Left Sidebar - Chat List */}
-      <div style={{
-        background: "var(--panel-2)",
-        border: "1px solid var(--border)",
-        borderRadius: "16px 0 0 16px",
-        padding: "24px 18px",
-        overflow: "auto",
-        display: "flex",
-        flexDirection: "column",
-        gap: 16,
-      }}>
+      <div className="chat-sidebar">
         <div>
           <p style={{ 
             fontSize: "0.72rem", 
@@ -224,8 +217,11 @@ const ChatPage = ({ selectedNote, prefillTopic, onPrefillUsed }) => {
                     animateButtonPress(e.currentTarget);
                     setCurrentChatId(chatId);
                     setCurrentNoteId(noteId);
+                    setChatError("");
                     // Load messages for this chat
-                    getChat(chatId).then(res => setMessages(res.messages || []));
+                    getChat(chatId)
+                      .then((res) => setMessages(res.messages || []))
+                      .catch((err) => setChatError(err.message || "Failed to load chat history."));
                   }}
                   style={{
                     padding: "12px 14px",
@@ -262,19 +258,9 @@ const ChatPage = ({ selectedNote, prefillTopic, onPrefillUsed }) => {
       </div>
 
       {/* Right Column - Main Chat Area */}
-      <div style={{
-        display: "flex",
-        flexDirection: "column",
-        borderRadius: "0 16px 16px 0",
-        background: "var(--panel)",
-        border: "1px solid var(--border-2)",
-      }}>
+      <div className="chat-main">
         {/* Chat Header */}
-        <div style={{
-          padding: "24px 28px",
-          borderBottom: "1px solid var(--border)",
-          background: "var(--panel)",
-        }}>
+        <div className="chat-header">
           <h1 style={{ 
             fontSize: "1.8rem", 
             fontWeight: 800, 
@@ -292,19 +278,14 @@ const ChatPage = ({ selectedNote, prefillTopic, onPrefillUsed }) => {
           </p>
         </div>
 
+        {chatError && (
+          <div className="state-error" role="alert" style={{ margin: "12px 24px 0" }}>
+            <span>{chatError}</span>
+          </div>
+        )}
+
         {/* Chat Messages Window */}
-        <div style={{
-          flex: 1,
-          minHeight: "500px",
-          maxHeight: "calc(100vh - 320px)",
-          overflowY: "auto",
-          display: "flex",
-          flexDirection: "column",
-          gap: "18px",
-          padding: "24px 28px",
-          scrollbarWidth: "thin",
-          scrollbarColor: "var(--border-2) transparent",
-        }}>
+        <div className="chat-messages">
           {messages.length === 0 ? (
             <div style={{
               padding: "40px 24px",
@@ -413,17 +394,10 @@ const ChatPage = ({ selectedNote, prefillTopic, onPrefillUsed }) => {
         </div>
 
         {/* Chat Input */}
-        <div style={{
-          padding: "20px 28px",
-          borderTop: "1px solid var(--border)",
-          background: "var(--panel)",
-          borderRadius: "0 0 16px 0",
-          display: "grid",
-          gridTemplateColumns: "1fr auto",
-          gap: "12px",
-        }}>
+        <div className="chat-input-bar">
           <input
             type="text"
+            aria-label="Chat message"
             placeholder="Ask something…"
             value={input}
             onChange={(e) => setInput(e.target.value)}

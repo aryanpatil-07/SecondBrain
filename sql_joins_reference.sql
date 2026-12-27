@@ -219,7 +219,60 @@ WHERE n.id IS NULL;
 
 
 -- ==============================================================================
--- SECTION 4: MONGODB AGGREGATION VS SQL JOIN COMPARISON MATRIX
+-- SECTION 4: INDEXING FOR QUERY PERFORMANCE (SQL)
+-- ==============================================================================
+
+-- Single-column B-Tree index for chronological note feed ordering (ORDER BY created_at DESC)
+CREATE INDEX idx_notes_created_at ON notes (created_at DESC);
+
+-- Composite index for filtered queries on processing status and source type
+CREATE INDEX idx_notes_status_source ON notes (processing_status, source_type);
+
+-- Composite covering index for fast tag filtering and note-tag joins
+CREATE INDEX idx_note_tags_tag_note ON note_tags (tag_name, note_id);
+
+-- Composite index for filtering by proficiency level and ordering by knowledge score
+CREATE INDEX idx_note_analyses_level_score ON note_analyses (level, score DESC);
+
+-- Foreign key lookup index for fetching chat histories per note in descending order
+CREATE INDEX idx_chats_note_created ON chats (note_id, created_at DESC);
+
+
+-- ==============================================================================
+-- SECTION 5: FILTERING, ORDERING, AND GROUPING QUERIES
+-- ==============================================================================
+
+-- 1. Filtering & Ordering: High-scoring processed notes ordered by score descending
+SELECT
+    n.id AS note_id,
+    n.title,
+    n.source_type,
+    na.score,
+    na.level,
+    n.created_at
+FROM notes n
+INNER JOIN note_analyses na ON n.id = na.note_id
+WHERE n.processing_status = 'processed'
+  AND na.score >= 70
+ORDER BY na.score DESC, n.created_at DESC;
+
+-- 2. Grouping with HAVING Filter & Ordering: Tag statistics across analyzed notes
+SELECT
+    t.tag_name,
+    COUNT(DISTINCT t.note_id) AS note_count,
+    ROUND(AVG(na.score), 2) AS avg_knowledge_score,
+    MAX(na.score) AS top_score
+FROM note_tags t
+INNER JOIN notes n ON t.note_id = n.id
+LEFT JOIN note_analyses na ON n.id = na.note_id
+WHERE n.processing_status IN ('processed', 'needs_review')
+GROUP BY t.tag_name
+HAVING COUNT(DISTINCT t.note_id) >= 1
+ORDER BY note_count DESC, avg_knowledge_score DESC;
+
+
+-- ==============================================================================
+-- SECTION 6: MONGODB AGGREGATION VS SQL JOIN COMPARISON MATRIX
 -- ==============================================================================
 /*
 +-----------------------------+-----------------------------------+------------------------------------+

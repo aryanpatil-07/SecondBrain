@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
+    "test": "node --test src/__tests__/*.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

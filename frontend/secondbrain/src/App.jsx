@@ -1,13 +1,52 @@
 import { useState, useRef, useEffect } from "react";
 import Home from "./pages/Home";
 import ChatPage from "./pages/ChatPage";
+import AuthModal from "./components/AuthModal";
+import { clearAuthToken, getAuthToken, getCurrentUser, setAuthToken } from "./services/api";
 import { animatePageTransition } from "./utils/animations";
+
+const readInitialAuthError = () => {
+  const errParam = new URLSearchParams(window.location.search).get("auth_error");
+  return errParam ? `Sign-in failed (${errParam}).` : "";
+};
 
 function App() {
   const [activePage, setActivePage]     = useState("notes");
   const [selectedNote, setSelectedNote] = useState(null);
   const [prefillTopic, setPrefillTopic] = useState("");
+  const [user, setUser]                 = useState(null);
+  const [authError, setAuthError]       = useState(readInitialAuthError);
+  const [showAuthModal, setShowAuthModal] = useState(() => Boolean(readInitialAuthError()));
   const pageWrapRef                     = useRef(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tokenParam = params.get("token");
+    const errParam = params.get("auth_error");
+    if (tokenParam) {
+      setAuthToken(tokenParam);
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } else if (errParam) {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+
+    const token = tokenParam || getAuthToken();
+    if (!token) return;
+    getCurrentUser()
+      .then((res) => {
+        if (res?.user) setUser(res.user);
+      })
+      .catch(() => {
+        clearAuthToken();
+        setUser(null);
+      });
+  }, []);
+
+  const handleSignOut = () => {
+    clearAuthToken();
+    setUser(null);
+    setShowAuthModal(false);
+  };
 
   const openChat = () => {
     setPrefillTopic("");
@@ -86,6 +125,16 @@ function App() {
           >
             Chat
           </button>
+          <button
+            type="button"
+            className="nav-pill auth-pill"
+            onClick={() => {
+              setAuthError("");
+              setShowAuthModal(true);
+            }}
+          >
+            {user ? `${user.name.split(" ")[0]} · ${user.role}` : "Sign In"}
+          </button>
         </nav>
       </header>
 
@@ -105,6 +154,15 @@ function App() {
           />
         )}
       </main>
+
+      {showAuthModal && (
+        <AuthModal
+          user={user}
+          authError={authError}
+          onSignOut={handleSignOut}
+          onClose={() => setShowAuthModal(false)}
+        />
+      )}
     </div>
   );
 }

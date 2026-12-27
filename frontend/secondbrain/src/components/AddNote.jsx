@@ -14,13 +14,14 @@
 import { useEffect, useRef, useState } from "react";
 import { createImageNote, createNote } from "../services/api";
 import { animateModalEnter, animateButtonPress } from "../utils/animations";
+import { parseTagsInput, validateNoteForm } from "../utils/noteUtils";
 
 /**
  * Function Declaration Hoisting Example
  * @concept JavaScript — Hoisting
  * Function declarations are hoisted to the top of execution scope during creation phase
  */
-function parseTagsWithClosure(delimiter = ",") {
+export function parseTagsWithClosure(delimiter = ",") {
   // @concept JavaScript — Closures
   // Lexical closure retaining access to outer delimiter parameter
   return function (inputString) {
@@ -60,6 +61,7 @@ const AddNote = ({ onCreated, onClose }) => {
   const [tags, setTags] = useState("");
   const [imageFile, setImageFile] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
 
   const backdropRef = useRef(null);
   const modalRef    = useRef(null);
@@ -74,25 +76,32 @@ const AddNote = ({ onCreated, onClose }) => {
    * Async Form Submission Handler
    * @concept JavaScript — async/await
    * @concept Form handling — controlled inputs
+   * @concept Loading & error UI states
    */
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError("");
 
-    const parseTags = parseTagsWithClosure(",");
-    const tagArray = parseTags(tags);
+    const validation = validateNoteForm({ title, content, imageFile });
+    if (!validation.valid) {
+      setError(validation.error);
+      return;
+    }
+
+    const tagArray = parseTagsInput(tags, ",");
 
     setSubmitting(true);
     try {
       let res;
       if (imageFile) {
         const formData = new FormData();
-        formData.append("title", title);
-        formData.append("content", content);
+        formData.append("title", title.trim());
+        formData.append("content", content.trim());
         formData.append("tags", tagArray.join(","));
         formData.append("image", imageFile);
         res = await createImageNote(formData);
       } else {
-        res = await createNote({ title, content, tags: tagArray });
+        res = await createNote({ title: title.trim(), content: content.trim(), tags: tagArray });
       }
 
       // Schedule callback via Browser Event Loop Microtask Queue
@@ -100,6 +109,8 @@ const AddNote = ({ onCreated, onClose }) => {
         onCreated?.(res);
         onClose?.();
       });
+    } catch (err) {
+      setError(err.message || "Failed to save note. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -127,23 +138,38 @@ const AddNote = ({ onCreated, onClose }) => {
         </div>
 
         <form className="modal-form" onSubmit={handleSubmit}>
+          {error && (
+            <div className="state-error" role="alert">
+              <span>{error}</span>
+            </div>
+          )}
+
           <input
             type="text"
+            aria-label="Note title"
             placeholder="Title"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              if (error) setError("");
+            }}
             required
           />
 
           <textarea
+            aria-label="Note content"
             placeholder="Write your note… (markdown supported)"
             value={content}
-            onChange={(e) => setContent(e.target.value)}
-            required
+            onChange={(e) => {
+              setContent(e.target.value);
+              if (error) setError("");
+            }}
+            required={!imageFile}
           />
 
           <input
             type="text"
+            aria-label="Note tags"
             placeholder="Tags, separated by commas"
             value={tags}
             onChange={(e) => setTags(e.target.value)}

@@ -6,6 +6,7 @@ const {
   createNote,
   createImageNote,
   getAllNotes,
+  getNoteStats,
   getNoteById,
   updateNote,
   deleteNote
@@ -14,6 +15,7 @@ const {
 router.post("/", createNote);
 router.post("/upload", uploadSingleImage, createImageNote);
 router.get("/", getAllNotes);
+router.get("/stats", getNoteStats);
 router.get("/:id", getNoteById);
 router.put("/:id", updateNote);
 router.delete("/:id", deleteNote);

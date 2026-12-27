@@ -5,7 +5,29 @@
  * @concept JavaScript — Promises vs callbacks (Promises provide chainable .then()/.catch() and await primitives over legacy Node error-first callbacks)
  */
 
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:3000";
+export const API_BASE_URL = (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) || "http://localhost:3000";
+
+const TOKEN_STORAGE_KEY = "sb_auth_token";
+
+export const getAuthToken = () => {
+  try {
+    return typeof localStorage !== "undefined" ? localStorage.getItem(TOKEN_STORAGE_KEY) || "" : "";
+  } catch {
+    return "";
+  }
+};
+
+export const setAuthToken = (token) => {
+  try {
+    if (typeof localStorage === "undefined") return;
+    if (token) localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    else localStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+};
+
+export const clearAuthToken = () => setAuthToken("");
 
 /**
  * Generic HTTP Request Wrapper
@@ -16,10 +38,12 @@ export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localho
 const request = async (path, options = {}) => {
   const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
   const { headers: customHeaders, ...restOptions } = options;
+  const token = getAuthToken();
+  const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
   const response = await fetch(`${API_BASE_URL}${path}`, {
     headers: isFormData
-      ? { ...(customHeaders || {}) }
-      : { "Content-Type": "application/json", ...(customHeaders || {}) },
+      ? { ...authHeaders, ...(customHeaders || {}) }
+      : { "Content-Type": "application/json", ...authHeaders, ...(customHeaders || {}) },
     ...restOptions,
   });
   const data = await response.json().catch(() => null);
@@ -27,14 +51,25 @@ const request = async (path, options = {}) => {
   return data;
 };
 
+// ── Auth & OAuth Endpoints ──────────────────────────────────────────────────
+export const getAuthProviders = () => request("/api/auth/providers");
+
+export const getCurrentUser = () => request("/api/auth/me");
+
+export const getOAuthUrl = (provider) => `${API_BASE_URL}/api/auth/${provider}`;
+
 // ── Notes Endpoints ──────────────────────────────────────────────────────────
-export const getNotes = ({ q, tag } = {}) => {
+export const getNotes = ({ q, tag, sort, sourceType } = {}) => {
   const params = new URLSearchParams();
   if (q) params.append("q", q);
   if (tag) params.append("tag", tag);
+  if (sort) params.append("sort", sort);
+  if (sourceType) params.append("sourceType", sourceType);
   const query = params.toString();
   return request(`/notes${query ? `?${query}` : ""}`);
 };
+
+export const getNoteStats = () => request("/notes/stats");
 
 export const fetchNotes = (queryString = "") => request(`/notes${queryString}`);
 
